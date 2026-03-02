@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>DartEye AI - Szymon Profile</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils"></script>
+    <style>
+        body { margin: 0; background: #1a1a1a; color: white; font-family: sans-serif; overflow: hidden; }
+        #container { position: relative; width: 100vw; height: 100vh; display: flex; justify-content: center; align-items: center; }
+        video, canvas { position: absolute; border-radius: 10px; }
+        #ui { position: absolute; top: 20px; left: 20px; z-index: 10; background: rgba(0,0,0,0.7); padding: 15px; border-radius: 8px; border-left: 5px solid #00ff00; }
+        .status { font-weight: bold; color: #00ff00; }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <div style="font-size: 1.2em; margin-bottom: 5px;">Szymon Profile (Leworęczny)</div>
+        <div>Status: <span id="status" class="status">Czekam na kamerę...</span></div>
+        <div id="gesture-hint" style="margin-top: 10px; color: #aaa;">👍 Kciuk w górę = START ANALIZY</div>
+    </div>
+    <div id="container">
+        <video id="input_video" style="display:none"></video>
+        <canvas id="output_canvas"></canvas>
+    </div>
+
+<script>
+const videoElement = document.getElementById('input_video');
+const canvasElement = document.getElementById('output_canvas');
+const canvasCtx = canvasElement.getContext('2d');
+const statusText = document.getElementById('status');
+
+function onResults(results) {
+    if (!results.poseLandmarks) return;
+    statusText.innerText = "ŚLEDZENIE AKTYWNE";
+
+    canvasElement.width = window.innerWidth;
+    canvasElement.height = window.innerHeight;
+
+    canvasCtx.save();
+    canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+    
+    // Rysowanie obrazu z kamery
+    canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+
+    // Wybieramy punkty dla lewej ręki (Leworęczny)
+    // 11: Bark, 13: Łokieć, 15: Nadgarstek
+    const lm = results.poseLandmarks;
+    const shoulder = lm[11];
+    const elbow = lm[13];
+    const wrist = lm[15];
+
+    const drawPoint = (p, color, label) => {
+        const x = p.x * canvasElement.width;
+        const y = p.y * canvasElement.height;
+        canvasCtx.beginPath();
+        canvasCtx.arc(x, y, 8, 0, 2 * Math.PI);
+        canvasCtx.fillStyle = color;
+        canvasCtx.fill();
+        canvasCtx.fillStyle = "white";
+        canvasCtx.fillText(label, x + 12, y);
+    };
+
+    // Rysowanie "Mechanizmu Mocy"
+    const sX = shoulder.x * canvasElement.width;
+    const sY = shoulder.y * canvasElement.height;
+    const eX = elbow.x * canvasElement.width;
+    const eY = elbow.y * canvasElement.height;
+    const wX = wrist.x * canvasElement.width;
+    const wY = wrist.y * canvasElement.height;
+
+    // Linia ramię-łokieć
+    canvasCtx.beginPath();
+    canvasCtx.moveTo(sX, sY);
+    canvasCtx.lineTo(eX, eY);
+    canvasCtx.strokeStyle = "white";
+    canvasCtx.lineWidth = 2;
+    canvasCtx.stroke();
+
+    // Linia łokieć-nadgarstek (Przedramię)
+    canvasCtx.beginPath();
+    canvasCtx.moveTo(eX, eY);
+    canvasCtx.lineTo(wX, wY);
+    canvasCtx.strokeStyle = "#00ff00";
+    canvasCtx.lineWidth = 5;
+    canvasCtx.stroke();
+
+    drawPoint(elbow, "red", "LOKIEC (STABILIZACJA)");
+    drawPoint(wrist, "#00ff00", "NADGARSTEK");
+
+    canvasCtx.restore();
+}
+
+const pose = new Pose({locateFile: (file) => {
+    return `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`;
+}});
+
+pose.setOptions({ modelComplexity: 1, smoothLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+pose.onResults(onResults);
+
+const camera = new Camera(videoElement, {
+    onFrame: async () => { await pose.send({image: videoElement}); },
+    width: 1280, height: 720
+});
+camera.start();
+</script>
+</body>
+</html>
